@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Valuation model generator</title>
+<meta name="claude:search" content="A generator of company valuation models. A person adds IDX financial statement workbooks of a non financial company or a bank, checks how the lines were read, reviews assumptions and downloads an Excel model with live formulas: three statements, DCF, WACC or excess return for banks, peer multiples, scenarios and checks. Stone page with white ruled tables and a brick red result strip. Also: DCF builder, financial model tool.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--pan:light-dark(#fff,#221f1c);--ink:light-dark(#141210,#f1ede7);--mut:light-dark(#5d5750,#b3aaa0);--rule:light-dark(#cfc9c1,#3d3833);--hot:#c8371e;--hott:light-dark(#b02c15,#ff8a70);--fc:light-dark(#f7f3ec,#2a2622);--ok:light-dark(#1d6b3a,#7fd19c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-inline:max(16px,calc((100vw - 1240px)/2))}
+header{padding-block:28px 20px}h1{font-size:clamp(30px,4.4vw,46px);line-height:1.05;margin:0 0 10px;letter-spacing:-.02em}h2{font-size:22px;line-height:1.2;margin:0 0 6px}h3{font-size:17px;margin:26px 0 6px}
+p{margin:0 0 10px;max-width:70ch}small,.mut{color:var(--mut)}small{font-size:13px;line-height:1.4;display:block;overflow-wrap:anywhere}a{color:inherit}
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:end}
+#drop{display:block;border:2px dashed var(--ink);background:var(--pan);padding:18px 20px;cursor:pointer}#drop.on{background:var(--hot);color:#fff}#drop b{font-size:18px;display:block}#files{position:absolute;opacity:0;width:1px;height:1px}#drop:focus-within{outline:3px solid var(--hott);outline-offset:2px}
+.res{background:var(--hot);color:#fff;padding-block:24px}.res small{color:#fff}.rg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:32px;align-items:center}
+.big{font-size:clamp(48px,8vw,88px);font-weight:700;line-height:1;letter-spacing:-.03em}.kv{display:flex;flex-wrap:wrap;gap:6px 26px;margin:12px 0 16px}.kv span b{display:block;font-size:20px;line-height:1.2}
+button,select,input{font:inherit;color:inherit}button,.btn{min-height:44px;padding:9px 18px;border:1.5px solid currentColor;background:none;cursor:pointer;font-weight:500}.pri{background:#fff;color:#141210;border-color:#fff;font-weight:700}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--hott);outline-offset:2px}.res :focus-visible{outline-color:#fff}
+.rng{display:grid;grid-template-columns:minmax(110px,170px) 1fr;gap:9px 14px;font-size:14px;align-items:center}.trk{position:relative;height:24px;border-bottom:1px solid #ffffff66}.trk i{position:absolute;top:3px;bottom:3px;background:#fff;min-width:3px}.trk u{position:absolute;top:-6px;bottom:-4px;width:2px;background:#141210}.trk em{position:absolute;font-style:normal;font-size:13px;top:2px;white-space:nowrap;background:var(--hot);z-index:1;padding:0 2px}
+.key{display:inline-block;width:2px;height:13px;background:#141210;margin-right:6px;vertical-align:-2px}
+nav{display:flex;gap:4px;overflow-x:auto;padding-top:22px;border-bottom:1.5px solid var(--ink)}nav button{border:0;flex:none;padding:10px 16px}nav button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+main{padding-block:22px 60px}.pan{background:var(--pan);padding:clamp(16px,2.4vw,28px);margin-bottom:18px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{padding:7px 9px;border-bottom:1px solid var(--rule);text-align:right;vertical-align:top;white-space:nowrap}th{font-weight:700;border-bottom:1.5px solid var(--ink)}.name{text-align:left;white-space:normal;min-width:210px}td.f,th.f{background:var(--fc)}tr.b td{font-weight:700}tr.s td{padding-top:20px;font-weight:700;border-bottom:1.5px solid var(--ink);text-align:left}
+input,select{background:var(--pan);border:1px solid var(--mut);min-height:44px;padding:6px 9px;width:100%;font-size:16px}td input{min-height:36px;width:84px;text-align:right;font-size:15px;padding:4px 6px}td input.w{width:190px;text-align:left}td select{min-height:36px;width:250px;padding:4px 6px;font-size:15px}input.u{border:2px solid var(--hott);font-weight:700}
+@media(pointer:coarse){td input,td select{min-height:44px;font-size:16px}}
+.lnk{border:0;min-height:0;padding:0;text-decoration:underline;font-weight:400;font-size:13px;color:var(--hott)}td .lnk{padding:6px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px 20px;align-items:start}label{display:block;font-size:14px;font-weight:500}label input,label select{margin-top:4px;font-weight:400}label .src{font-size:14px;min-height:36px;border-style:dotted}
+.todo{list-style:none;padding:0;margin:0}.todo li{padding:9px 0;border-bottom:1px solid var(--rule);display:flex;gap:14px;justify-content:space-between;align-items:baseline}.todo b{font-weight:700}.bad{color:var(--hott);font-weight:700}.good{color:var(--ok);font-weight:700}
+#msg{min-height:24px;font-weight:500;margin-top:10px}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}footer{border-top:1.5px solid var(--ink);padding-block:18px 40px;font-size:14px}
+@media(max-width:820px){.top,.rg{grid-template-columns:minmax(0,1fr)}.rg{gap:22px}}
+@media(max-width:600px){table{font-size:13px}.name{min-width:150px}th,td{padding:6px}}
+td:first-child:not([colspan]),th:first-child{position:sticky;left:0;background:var(--pan);z-index:1}td.mid,.peer td{vertical-align:middle}.peer th,.peer td{padding-inline:6px}.peer .name{min-width:0}
+@media(max-width:600px){td:first-child .w{width:130px}}
+.mk{margin:22px 0 0}.mg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 18px;margin-top:12px}.mg small{margin-top:4px;font-weight:400}.mg input::placeholder{color:var(--mut);opacity:1}.mg input[aria-invalid=true]{border:2px solid var(--hott)}
+@media(max-width:900px){.mg{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:420px){.mg{grid-template-columns:minmax(0,1fr)}}
+tr.o td{border-bottom-style:dotted}tr.o .name{padding-left:22px}td input.need{border:2px dashed var(--hott)}.tag{font-size:13px;font-weight:700}
+@media(min-width:900px){[data-mod]{width:380px}}
+</style>
+</head>
+<body>
+<header class="band"><div class="top">
+<div><h1>Valuation model generator</h1><p>Add a company's IDX financial statement workbooks, check the reading, set the assumptions, and download an Excel valuation model with live formulas.</p>
+<p><b>Company type:</b> <span id="ctype">Read from the files</span></p><small>Non financial companies and banks. Insurers, finance companies and securities firms are not supported yet.</small><div class="row" style="margin-top:12px"><button data-ex="soci">Example: SOCI</button><button data-ex="bbca">Example: BBCA (bank)</button></div></div>
+<div><label id="drop" for="files"><b>Add statement files (.xlsx)</b><small id="dhint">Drop them here or press to choose. At least one annual file, better three to five years plus the latest interim files. Files are read in this browser and are not sent anywhere.</small><input id="files" type="file" multiple accept=".xlsx,.json"></label><div id="msg" role="status">Loading the example…</div></div>
+</div></header>
+<section class="res" aria-label="Result"><div class="band" id="res"><div class="big">…</div></div></section>
+<div class="band"><section class="pan mk" id="mk" lang="id" aria-labelledby="mkh"><h2 id="mkh">Input pasar</h2><div class="mg" id="mg"></div><p class="mut" style="margin:14px 0 0">Model dihitung ulang otomatis. Teks abu abu di kotak adalah nilai default yang dipakai kalau kotak kosong. Sumbernya tertulis di lembar Inputs dan WACC (untuk bank: CostOfEquity) di Excel. Asumsi rinci per tahun diubah di tab Forecast drivers atau langsung di Excel.</p></section></div>
+<div class="band"><nav role="tablist" id="nav"></nav><main id="main"></main></div>
+<footer class="band">The model supports a valuation and is not investment advice. Starting assumptions follow fixed rules applied to the filed figures. Review them before using the result.</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="reader.js"></script><script src="calc.js"></script><script src="xlsx.js"></script><script src="modules.js"></script><script src="model.js"></script><script src="bank.js"></script><script src="bankviews.js"></script><script src="app.js"></script>
+</body>
+</html>
