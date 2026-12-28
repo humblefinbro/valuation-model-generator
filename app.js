@@ -42,11 +42,11 @@ let qt; $('mg').addEventListener('input', e => { clearTimeout(qt); qt = setTimeo
 // ---- result strip
 function drawRes() {
   if (!G) { $('res').innerHTML = `<h2>No model yet</h2><p>${esc(error)}</p>`; return; }
-  const A = G.A.gen, v = get('Summary', 'B8'), up = get('Summary', 'D8'), ck = get('Checks', 'C4'), has = A.shares > 0 && A.fx > 0, S = q => get('Summary', q);
-  const N = bank() ? ['Excess return, bear to bull', 'Cost of equity 1 point either way', 'Terminal growth 1 point either way'] : ['DCF, bear to bull', 'DCF, WACC 1 point either way', 'Peer EV / EBITDA'], R = [[N[0], S('B38'), S('C38')], [N[1], S('B37'), S('C37')], [N[2], S('B39'), S('C39')], ['Peer P/E', S('B40'), S('C40')], ['Peer P/B', S('B41'), S('C41')], ['52 week range', S('B42'), S('C42')]].filter(x => x[2] > 0), pr = A.price || 0, mx = Math.max(1, pr, ...R.map(x => x[2])) * 1.12, X = x => Math.max(0, Math.min(100, x / mx * 100));
-  const kv = bank() ? [[nf(Math.round(S('B6'))), 'excess return value'], [G.A.peers.length ? nf(Math.round(S('B7'))) : 'none yet', 'peer P/E'], [pc(get('CostOfEquity', 'B11'), 2), 'cost of equity']] : [[nf(Math.round(S('B6'))), 'DCF'], [G.A.peers.length ? nf(Math.round(S('B7'))) : 'none yet', 'peers'], [pc(get('WACC', 'B17'), 2), 'WACC']];
-  $('res').innerHTML = `<div class="rg"><div><div><b>${esc(A.name)}</b> value per share, IDR${example ? ' (example)' : ''}</div><div class="big">${has ? nf(Math.round(v)) : 'Shares needed'}</div>
-  <div class="kv">${[[pr ? nf(pr) : 'not entered', 'share price'], [pr ? pc(up) : 'n/a', up < 0 ? 'downside' : 'upside'], ...kv, [ck === 'ALL OK' ? 'all pass' : 'review', 'model checks']].map(([a, b]) => `<span><b>${esc(a)}</b>${b}</span>`).join('')}</div>
+  const A = G.A.gen, A0 = G.A.val, v = get('Summary', 'B12'), up = get('Summary', 'E12'), can = get('Summary', 'D12') > 0, vt = VG.valTypes(bank())[A0.type - 1], ck = get('Checks', 'C4'), has = A.shares > 0 && A.fx > 0, S = q => get('Summary', q);
+  const R = G.sm.rg.map(([n, q]) => [n, S('B' + q), S('C' + q)]).filter(x => x[2] > 0), pr = A.price || 0, mx = Math.max(1, pr, ...R.map(x => x[2])) * 1.12, X = x => Math.max(0, Math.min(100, x / mx * 100));
+  const kv = [...MV.kv(), bank() ? [pc(get('CostOfEquity', 'B11'), 2), 'cost of equity'] : [pc(get('WACC', 'B17'), 2), 'WACC']];
+  $('res').innerHTML = `<div class="rg"><div><div><b>${esc(A.name)}</b> value per share, IDR, ${esc(vt)}${example ? ' (example)' : ''}</div><div class="big">${!has ? 'Shares needed' : can ? nf(Math.round(v)) : 'Not ready'}</div>
+  <div class="kv">${[[pr ? nf(pr) : 'not entered', 'share price'], [pr && can ? pc(up) : 'n/a', up < 0 ? 'downside' : 'upside'], ...kv, [ck === 'ALL OK' ? 'all pass' : 'review', 'model checks']].map(([a, b]) => `<span><b>${esc(a)}</b>${b}</span>`).join('')}</div>
   <div class="row"><button class="pri" id="dl">Download Excel model</button><button id="sv">Save my work</button></div></div>
   <div>${has && R.length ? `<div class="rng">${R.map(([n, a, b]) => `<span>${n}</span><div class="trk"><i style="left:${X(a)}%;width:${Math.max(.4, X(b) - X(a))}%"></i>${pr ? `<u style="left:${X(pr)}%"></u>` : ''}<em style="${X(b) > 72 && X(a) < 25 ? `left:${X(a) + 1}%;top:4px;background:#fff;color:#141210` : X(b) > 72 || X(b) > 50 && X(a) > 45 ? `right:${100 - X(a) + 1}%` : `left:${X(b) + 1}%`}">${nf(Math.round(a))} to ${nf(Math.round(b))}</em></div>`).join('')}</div>${pr ? `<small style="margin-top:8px"><i class="key"></i>Current share price ${nf(pr)}</small>` : ''}` : '<p>Enter the number of shares and the share price to see the range.</p>'}</div></div>`;
   $('dl').onclick = download; $('sv').onclick = saveWork;
@@ -59,9 +59,11 @@ async function download() { $('dl').disabled = true; try { const b = await VG.wr
 const saveWork = () => offer(`${D.code || 'Company'}_generator_inputs.json`, JSON.stringify({ app: KEY, F, O }));
 
 // ---- views
-const TABS = [['review', 'Review first'], ['market', 'Market and discount rate'], ['drivers', 'Forecast drivers'], ['peers', 'Peers'], ['forecast', 'Forecast'], ['lines', 'Statement lines'], ['files', 'Files']];
+const TABS = [['review', 'Review first'], ['market', 'Market and discount rate'], ['drivers', 'Forecast drivers'], ['peers', 'Peers'], ['method', 'DDM and SOTP'], ['forecast', 'Forecast'], ['lines', 'Statement lines'], ['files', 'Files']];
 const go = t => `<button class="lnk" data-go="${t}">Open</button>`;
+const MV = VG.methodViews({ esc, nf, pc, get, st: () => ({ G, D, O }) });
 const V = {}, VN = {
+  method() { return MV.tab(); },
   review() {
     const A = G.A, f = G.def.flags, T = [], own = (k, s) => O[k]?.[s] !== undefined; const add = (b, t, w) => T.push(`<li><span><b>${b}</b><small>${t}</small></span>${/^q-/.test(w) ? `<button class="lnk" data-focus="${w}">Fill in</button>` : go(w)}</li>`);
     if (!A.gen.price) add('Enter the share price', 'Needed for upside, market value and the company\'s own multiples.', 'q-price');
@@ -70,7 +72,7 @@ const V = {}, VN = {
     if (O.wacc?.beta?.v === undefined && O.wacc?.be?.v === undefined) add('Choose the beta', 'The starting value is the average of all non financial companies. Type an equity beta, or an industry beta in Market and discount rate.', 'q-be');
     const gp = G.P.T.cols.filter(c => (c.k === 'H' || c.k === 'I') && c.prev).map(c => [c.y, out('rec', c)]).filter(x => Math.abs(x[1]) > .25); if (gp.length) add('Check the indirect cash flow', `Other items are more than 25% of the reported operating cash flow in ${gp.map(x => `${x[0]} (${pc(x[1])})`).join(', ')}.`, 'forecast');
     if (!own('gen', 'tax') && f.onRev) add('Confirm the tax base', 'Tax has followed revenue more closely than profit, so the model uses tax on revenue.', 'market');
-    if (!A.peers.length) add('Add peers', 'Without peers the value rests on the DCF alone.', 'peers');
+    if (!A.peers.length) add('Add peers', 'Without peers the multiples cannot be used.', 'peers');
     if (G.P.depMissing.length) add('Enter depreciation', `Not found for ${G.P.depMissing.join(', ')}.`, 'lines');
     if (G.uns.length) add('Check lines that were not recognised', esc(G.uns.slice(0, 4).join('; ')) + (G.uns.length > 4 ? ` and ${G.uns.length - 4} more` : ''), 'lines');
     if (G.P.on.some(x => x) && !O.src?.op) add('State the source of the operating data', 'The figures you typed for volumes, units or backlog have no source yet.', 'drivers');
@@ -78,8 +80,8 @@ const V = {}, VN = {
     const off = G.P.segs.filter((s, i) => VG.MODS[G.P.mods[i]].kind && !G.P.on[i]); if (off.length) add('Add operating data', `${esc(off.join(', '))}: a module is chosen, but the forecast still uses a growth percentage because no volume or unit figures are entered for ${esc(G.P.T.act.y)}.`, 'drivers');
     if (!Object.keys(O.d || {}).length) add('Review the forecast drivers', 'They follow fixed rules from past figures and do not know about new contracts, prices or investment plans.', 'drivers');
     const ck = []; for (let q = G.ck[0]; q <= G.ck[1]; q++) ck.push([get('Checks', 'A' + q), get('Checks', 'C' + q)]); const fail = ck.filter(x => x[1] !== 'OK');
-    return `<div class="pan"><h2>${T.length ? 'Before you rely on this value' : 'Main inputs are filled in'}</h2><ul class="todo">${T.join('') || '<li>Nothing is waiting. Change any assumption in the other views and the value updates.</li>'}</ul></div>
-    <div class="pan"><h2>Scenarios, IDR per share</h2><div class="scroll"><table><tr><th class="name">Scenario</th><th>Blended</th><th>DCF</th><th>Peers</th></tr>${['Base', 'Bull', 'Bear'].map((n, i) => `<tr><td class="name">${n}</td>${['D', 'B', 'C'].map(c => `<td>${nf(Math.round(get('Summary', c + (30 + i))))}</td>`).join('')}</tr>`).join('')}</table></div>${G.snap.some(s => s.dcf <= 0) ? '<small style="margin-top:8px">A value below zero means that debt is larger than the value of the business in that scenario.</small>' : ''}</div>
+    return `<div class="pan"><h2>${T.length ? 'Before you rely on this value' : 'Main inputs are filled in'}</h2><ul class="todo">${MV.todo()}${T.join('') || '<li>Nothing is waiting. Change any assumption in the other views and the value updates.</li>'}</ul></div>
+    ${MV.scen()}
     <div class="pan"><h2>Model checks</h2><p>${fail.length ? `<span class="bad">${fail.length} of ${ck.length} need attention</span>` : `<span class="good">All ${ck.length} pass</span>`}</p>${fail.length ? '<ul class="todo">' + fail.map(x => `<li>${esc(x[0].replace(' (0 = pass)', ''))}</li>`).join('') + '</ul>' : ''}<h3>Notes from reading the files</h3><ul class="todo">${(G.issues.length ? G.issues : ['No data issues were found.']).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
   },
   market() {
@@ -87,7 +89,7 @@ const V = {}, VN = {
     const S = (k, l, o) => `<label for="g-${k}">${l}<select id="g-${k}" data-gen="${k}" data-num="1">${o.map(([v, t]) => `<option value="${v}" ${+g[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
     const W = [['gov', 'Government bond yield, 10 year', 100, 3], ['dsp', 'Less default spread of that government', 100, 3], ['beta', 'Unlevered beta', 1, 3], ['de', 'Target debt / equity', 100, 2], ['prem', 'Additional company premium', 100, 2], ['kd', 'Pre tax cost of debt', 100, 3]];
     return `<div class="pan"><h2>Company and market</h2><div class="grid">${I('name', 'Company')}${I('code', 'Ticker')}${I('date', 'Valuation date', '', 'date')}${I('lo', '52 week low, IDR', 'lo')}${I('hi', '52 week high, IDR')}</div><h3>Sources of the figures in Input pasar</h3><div class="grid">${[['price', 'Share price'], ['shares', 'Number of shares'], ...(D.ccy === 'IDR' ? [] : [['fx', 'Exchange rate']])].map(([k, l]) => `<label for="s-${k}">${l}<input class="src" id="s-${k}" data-src="${k}" value="${esc(A.src[k] || '')}"></label>`).join('')}${[['rf', 'Risk free rate'], ['be', 'Equity beta'], ['erp', 'Equity risk premium'], ['g', 'Terminal growth']].filter(([k]) => A.wacc[k]).map(([k, l]) => `<label for="ws-${k}">${l}<input class="src" id="ws-${k}" data-ws="${k}" value="${esc(A.wacc[k].src)}"></label>`).join('')}</div></div>
-    <div class="pan"><h2>Method</h2><div class="grid">${S('years', 'Forecast years', [5, 6, 7, 8, 9, 10].map(x => [x, x + ' years']))}${S('unit', 'Show amounts in', [[1e3, D.ccy + ' thousand'], [1e6, D.ccy + ' million'], [1e9, D.ccy + ' billion']])}${S('tax', 'Income tax is charged on', [[1, 'Profit before tax'], [2, 'Revenue (final tax, such as domestic shipping)']])}${S('restr', 'Restricted funds in net debt', [[1, 'Count as cash'], [0, 'Leave out']])}${S('ofa', 'Short term financial assets in net debt', [[1, 'Count as cash'], [0, 'Leave out']])}<label for="g-wdcf">DCF weight when peers are entered, %<input id="g-wdcf" class="${u('wdcf')}" data-gen="wdcf" data-x="100" inputmode="decimal" value="${+(g.wdcf * 100).toFixed(1)}"></label></div></div>
+    <div class="pan"><h2>Method</h2><div class="grid">${S('years', 'Forecast years', [5, 6, 7, 8, 9, 10].map(x => [x, x + ' years']))}${S('unit', 'Show amounts in', [[1e3, D.ccy + ' thousand'], [1e6, D.ccy + ' million'], [1e9, D.ccy + ' billion']])}${S('tax', 'Income tax is charged on', [[1, 'Profit before tax'], [2, 'Revenue (final tax, such as domestic shipping)']])}${S('restr', 'Restricted funds in net debt', [[1, 'Count as cash'], [0, 'Leave out']])}${S('ofa', 'Short term financial assets in net debt', [[1, 'Count as cash'], [0, 'Leave out']])}</div></div>
     <div class="pan"><h2>Discount rate, ${esc(D.ccy)}: WACC ${pc(get('WACC', 'B17'), 2)}, cost of equity ${pc(get('WACC', 'B14'))}</h2>${A.wacc.rf ? '<p><b>The risk free rate typed in Input pasar is used</b>, so the government bond figures below have no effect.</p>' : ''}${A.wacc.be ? '<p><b>The equity beta typed in Input pasar is used</b>, so the unlevered beta below has no effect. Target debt / equity still sets the WACC weights.</p>' : ''}<p class="mut">Starting market figures carry their own dates. Replace them when they are out of date.</p><div class="grid">${W.map(([k, l, x, d]) => `<div><label for="w-${k}">${l}${x === 100 ? ', %' : ''}<input id="w-${k}" class="${O.wacc?.[k]?.v !== undefined ? 'u' : ''}" data-w="${k}" data-x="${x}" inputmode="decimal" value="${+(A.wacc[k].v * x).toFixed(d)}"></label><label for="ws-${k}"><small>Source</small><input class="src" id="ws-${k}" data-ws="${k}" value="${esc(A.wacc[k].src)}"></label></div>`).join('')}</div>
     <h3>Where to look</h3><p><a href="https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/BetasGlobal.html" target="_blank" rel="noopener">Beta and debt / equity by industry</a>, <a href="https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/ctryprem.html" target="_blank" rel="noopener">equity risk premium by country</a> (both Damodaran, NYU Stern).</p><h3>Sources behind [S] marks</h3>${Object.values(VG.SRC).map((s, i) => `<small>[S${i + 1}] ${esc(s)}</small>`).join('')}</div>`;
   },
@@ -139,23 +141,29 @@ const V = {}, VN = {
     <div class="pan"><h2>Start over</h2><p>Files and changes are remembered in this browser only. Save my work keeps a copy you can drop on this page later or on another computer.</p><div class="row"><button id="clr">Clear files and changes</button></div></div>`;
   }
 };
-const BV = VG.bankViews({ esc, nf, pc, get, out, go, st: () => ({ G, D, O }), base: VN });
+const BV = VG.bankViews({ esc, nf, pc, get, out, go, st: () => ({ G, D, O }), MV });
 for (const [t] of TABS) V[t] = () => (bank() && BV[t] || VN[t])();
 const TYPES = { bank: 'Bank', non: 'Non financial company' };
 function draw(all) {
   $('ctype').textContent = D && G ? TYPES[bank() ? 'bank' : 'non'] + ', read from the files' : 'Read from the files';
-  drawRes(); drawMk(all); $('nav').innerHTML = TABS.map(([k, t]) => `<button role="tab" id="t-${k}" aria-selected="${k === tab}" data-tab="${k}">${t}</button>`).join('');
+  drawRes(); drawMk(all); $('vm').hidden = !G; if (G) $('vm').innerHTML = MV.panel(); $('nav').innerHTML = TABS.map(([k, t]) => `<button role="tab" id="t-${k}" aria-selected="${k === tab}" data-tab="${k}">${t}</button>`).join('');
   $('main').innerHTML = G ? V[tab]() : F.length || bad.length ? V.files() : '<div class="pan"><h2>Add files to begin</h2><p>The generator needs at least one annual IDX financial statement workbook.</p></div>';
 }
 
 // ---- changes
 const put = (a, b, v) => { O[a] = O[a] || {}; if (v === undefined) delete O[a][b]; else O[a][b] = v; };
+// sets or clears one figure in O.val; empty objects are removed so that the defaults apply again
+const setV = (p, v) => { const o = O.val = O.val || {}; let c = o; p.slice(0, -1).forEach((k, i) => { c = c[k] = c[k] || (typeof p[i + 1] === 'number' ? [] : {}); }); const f = p.at(-1); if (v === undefined) delete c[f]; else c[f] = v; if (p[0] === 'seg' && c.src === VG.valFill && !['m', 'src'].includes(f)) c.src = 'Partly group averages, partly typed by the user, source not stated'; for (const k of ['sub', 'stk']) if (o[k]) o[k] = o[k].filter(x => x && Object.keys(x).length); };
 const parse = s => { s = String(s).trim().replace(/[\s%x]/g, ''); if (!s) return null; const neg = /^\(.*\)$/.test(s); s = s.replace(/[()]/g, ''); if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, ''); else if (/^-?\d+,\d+$/.test(s)) s = s.replace(',', '.'); const n = +s; return isNaN(n) ? NaN : neg ? -n : n; };
 const typed = 'Includes figures typed by the user. ';
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset; if (t.id === 'files') { addFiles([...t.files]); t.value = ''; return; } if (!G) return;
   const num = () => { const v = parse(t.value); if (Number.isNaN(v)) { say(`"${t.value}" is not a number, so nothing changed.`); refresh(); return undefined; } return v === null ? null : v / (+d.x || 1); };
-  if (d.gen) { const k = d.gen; if (k === 'name' || k === 'code' || k === 'date') put('gen', k, t.value || undefined); else { const v = d.num ? +t.value : num(); if (v === undefined) return; if (k === 'unit') { for (const q in O.op || {}) if (/\|[sbx]$/.test(q)) for (const y in O.op[q]) O.op[q][y] *= G.A.gen.unit / v; for (const q of ['rep', 'lrep', 'srep', 'minc', 'land']) if (O.d?.[q]) for (const y in O.d[q]) O.d[q][y] *= G.A.gen.unit / v; } put('gen', k, v === null ? undefined : v); if (['price', 'shares', 'fx', 'lo'].includes(k)) put('src', k, 'Entered by the user'); } }
+  if (d.gen) { const k = d.gen; if (k === 'name' || k === 'code' || k === 'date') put('gen', k, t.value || undefined); else { const v = d.num ? +t.value : num(); if (v === undefined) return; if (k === 'unit') { const c = G.A.gen.unit / v, V0 = O.val || {}; for (const r of [...Object.values(V0.seg || {}), ...(V0.stk || []), ...(V0.sub || [])]) for (const q of ['fp', 'nd', 'ev', 'ni', 'eq']) if (typeof r[q] === 'number') r[q] *= c; if (typeof V0.inva === 'number') V0.inva *= c; for (const q in O.op || {}) if (/\|[sbx]$/.test(q)) for (const y in O.op[q]) O.op[q][y] *= G.A.gen.unit / v; for (const q of ['rep', 'lrep', 'srep', 'minc', 'land']) if (O.d?.[q]) for (const y in O.d[q]) O.d[q][y] *= G.A.gen.unit / v; } put('gen', k, v === null ? undefined : v); if (['price', 'shares', 'fx', 'lo'].includes(k)) put('src', k, 'Entered by the user'); } }
+  else if (d.vt) setV(['type'], +t.value === 4 ? undefined : +t.value);
+  else if (d.vw) { const v = num(); if (v === undefined) return; if (v !== null && (v < 0 || v > 1)) { say('Bobot harus antara 0 dan 100, jadi tidak ada yang berubah.'); refresh(); return; } setV(['w', d.vw], v === null ? undefined : v); }
+  else if (d.v) { const p = JSON.parse(d.v), f = p.at(-1), v = d.sel ? +t.value : d.txt ? t.value.trim() || null : num(); if (v === undefined) return; const pos = ['own', 'disc', 'tpay', 'key'].includes(f); if (v !== null && (pos && (v < 0 || v > 1) || (f === 'x' || f === 'hq' || f === 'r') && v < 0)) { say(pos ? 'Use a figure from 0 to 100, so nothing changed.' : 'This figure cannot be negative, so nothing changed.'); refresh(); return; }
+    if ((p[0] === 'sub' || p[0] === 'stk') && d.sel && !MV.at([p[0], p[1]])) { say('Type the name first.'); refresh(); return; } setV(p, v === null ? undefined : v); }
   else if (d.src) put('src', d.src, t.value || undefined);
   else if (d.w) { const v = num(); if (v === undefined) return; O.wacc = O.wacc || {}; if (v === null) delete O.wacc[d.w]; else O.wacc[d.w] = { v, src: 'Entered by the user' }; }
   else if (d.ws) { O.wacc = O.wacc || {}; O.wacc[d.ws] = { v: G.A.wacc[d.ws].v, src: t.value }; }
@@ -169,6 +177,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.fillv) { const m = MV.fill(); refresh(); say(m); return; } if (d.delv) { const [k, i] = JSON.parse(d.delv); O.val[k].splice(i, 1); refresh(); return; }
   if (d.focus) { $(d.focus).scrollIntoView({ block: 'center' }); $(d.focus).focus({ preventScroll: true }); return; }
   if (d.tab || d.go) { tab = d.tab || d.go; store(); draw(); if (d.go) $('nav').scrollIntoView({ block: 'start' }); $('t-' + tab)?.focus({ preventScroll: true }); }
   else if (d.reset) { for (const k of ['d', 'note', 'cases']) if (O[k]) delete O[k][d.reset]; refresh(); } else if (d.delp) { O.peers.splice(+d.delp, 1); refresh(); } else if (d.delf) { F.splice(+d.delf, 1); refresh(); }
