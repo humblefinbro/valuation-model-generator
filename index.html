@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Valuation model generator</title>
-<meta name="claude:search" content="A generator of company valuation models. A person adds IDX financial statement workbooks of a non financial company or a bank, checks how the lines were read, reviews assumptions and downloads an Excel model with live formulas: three statements, a choice of DCF, dividend discount, peer multiples, a weighted blend or sum of the parts, excess return for banks, scenarios and checks. Stone page with white ruled tables and a brick red result strip. Also: DCF builder, financial model tool.">
+<meta name="claude:search" content="A generator of company valuation models. A person adds IDX financial statement workbooks of a non financial company or a bank, presses Generate model, checks how the lines were read, reviews assumptions and downloads an Excel model with live formulas: three statements, a choice of DCF, dividend discount, peer multiples, a weighted blend or sum of the parts, excess return for banks, scenarios and checks. Stone page with white ruled tables and a brick red result strip. Also: DCF builder, financial model tool.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
 <style>
@@ -41,13 +41,14 @@ tr.o td{border-bottom-style:dotted}tr.o .name{padding-left:22px}td input.need{bo
 @media(min-width:900px){[data-mod]{width:380px}}
 .seg{display:flex;flex-wrap:wrap;margin-top:12px}.seg label{position:relative;margin:0 -1.5px -1.5px 0}.seg input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}.seg span{display:block;min-height:44px;padding:10px 18px;border:1.5px solid var(--ink);font-size:16px}.seg input:checked+span{background:var(--ink);color:var(--bg);font-weight:700}.seg input:focus-visible+span{outline:3px solid var(--hott);outline-offset:2px;position:relative;z-index:1}
 table.vm{max-width:820px}.vm td,.sp td{vertical-align:middle}.vm .name{min-width:120px}.sp td input{width:92px}.sp td input.w{width:170px}.sp th{white-space:normal;min-width:84px}.sp td select{width:210px}.need::placeholder,.sp input::placeholder{color:var(--mut);opacity:1}
+#make{width:100%;margin-top:10px;font-weight:700;font-size:18px;background:var(--ink);color:var(--bg);border-color:var(--ink)}#make.go{background:var(--hot);color:#fff;border-color:var(--hot)}
 </style>
 </head>
 <body>
 <header class="band"><div class="top">
-<div><h1>Valuation model generator</h1><p>Add a company's IDX financial statement workbooks, check the reading, set the assumptions, and download an Excel valuation model with live formulas.</p>
+<div><h1>Valuation model generator</h1><p>Add a company's IDX financial statement workbooks, press Generate model, review the assumptions, and download an Excel valuation model with live formulas.</p>
 <p><b>Company type:</b> <span id="ctype">Read from the files</span></p><small>Non financial companies and banks. Insurers, finance companies and securities firms are not supported yet.</small><div class="row" style="margin-top:12px"><button data-ex="soci">Example: SOCI</button><button data-ex="bbca">Example: BBCA (bank)</button></div></div>
-<div><label id="drop" for="files"><b>Add statement files (.xlsx)</b><small id="dhint">Drop them here or press to choose. At least one annual file, better three to five years plus the latest interim files. Files are read in this browser and are not sent anywhere.</small><input id="files" type="file" multiple accept=".xlsx,.json"></label><div id="msg" role="status">Loading the example…</div></div>
+<div><label id="drop" for="files"><b>Add statement files (.xlsx)</b><small id="dhint">Drop them here or press to choose. At least one annual file, better three to five years plus the latest interim files. Files are read in this browser and are not sent anywhere.</small><input id="files" type="file" multiple accept=".xlsx,.json"></label><button id="make" data-make>Generate model</button><div id="msg" role="status">Loading the example…</div></div>
 </div></header>
 <section class="res" aria-label="Result"><div class="band" id="res"><div class="big">…</div></div></section>
 <div class="band"><section class="pan mk" id="mk" lang="id" aria-labelledby="mkh"><h2 id="mkh">Input pasar</h2><div class="mg" id="mg"></div><p class="mut" style="margin:14px 0 0">Model dihitung ulang otomatis. Teks abu abu di kotak adalah nilai default yang dipakai kalau kotak kosong. Sumbernya tertulis di lembar Inputs dan WACC (untuk bank: CostOfEquity) di Excel. Asumsi rinci per tahun diubah di tab Forecast drivers atau langsung di Excel.</p></section><section class="pan mk" id="vm" lang="id" aria-labelledby="vmh" hidden></section></div>

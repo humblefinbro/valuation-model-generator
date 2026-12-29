@@ -1,15 +1,25 @@
 {
-// Page logic. State: F = parsed filings, O = the user's changes (everything else is computed), tab = open view.
+// Page logic. State: F = parsed filings, O = the user's changes (everything else is computed), tab = open view,
+// made = false while files are waiting for the Generate model button.
 const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), KEY = 'valuation-generator-v1';
-let F = [], O = {}, saved = {}, tab = 'review', example = false, G = null, D = null, bad = [], dl = null, error = '';
+let F = [], O = {}, saved = {}, tab = 'review', example = false, G = null, D = null, bad = [], dl = null, error = '', made = true;
 const nf = (v, d = 0) => typeof v !== 'number' || !isFinite(v) ? '' : +v.toFixed(d) === 0 ? (0).toFixed(d) : v < 0 ? `(${nf(-v, d)})` : v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }), pc = (v, d = 1) => typeof v === 'number' ? (v * 100).toFixed(d) + '%' : '';
 const say = t => { $('msg').textContent = t; };
-const store = () => { try { if (D && !example) saved[D.code] = O; localStorage.setItem(KEY, JSON.stringify({ F: example ? [] : F, O: example ? O : null, saved, example, tab })); } catch { /* private mode or full: the page still works */ } };
+const store = () => { try { if (D && !example) saved[D.code] = O; localStorage.setItem(KEY, JSON.stringify({ F: example ? [] : F, O: example ? O : null, saved, example, tab, made })); } catch { /* private mode or full: the page still works */ } };
 const bank = () => D?.kind === 'bank', get = (s, r) => G.calc.get(s, r), out = (k, c) => get('Model', G.m(k, c));
 
 function compute() {
-  error = ''; try { D = VG.combine(structuredClone(F)); G = bank() ? VG.generateBank(D, O) : VG.generate(D, O); } catch (e) { G = null; error = e.message; console.error(e); }
+  error = ''; G = null; D = null; try { D = VG.combine(structuredClone(F)); if (made) G = bank() ? VG.generateBank(D, O) : VG.generate(D, O); } catch (e) { error = e.message; console.error(e); }
   store();
+}
+const waiting = () => !made && F.length > 0, count = n => `${n} file${n === 1 ? '' : 's'}`;
+// Generate model: builds from the added files, then shows the result. Later changes recalculate by themselves.
+async function generate() {
+  if (!F.length || example) { say(example ? 'The model below is the example. Add your own files first, then press Generate model.' : 'Add your statement files first, then press Generate model.'); $('files').click(); return; }
+  document.querySelectorAll('[data-make]').forEach(b => { b.disabled = true; b.textContent = 'Generating…'; }); await new Promise(r => setTimeout(r, 30));
+  made = true; tab = 'review'; compute(); if (!G) { made = false; store(); } draw(true);
+  say(G ? `Model generated from ${count(F.length)}. Any change you make now recalculates it automatically.` : `The model could not be generated: ${error}`);
+  if (G) { $('res').parentElement.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); $('dl').focus({ preventScroll: true }); }
 }
 function refresh() { const a = document.activeElement?.id, sc = [...document.querySelectorAll('.scroll')].map(x => x.scrollLeft); compute(); draw(true); document.querySelectorAll('.scroll').forEach((x, i) => { x.scrollLeft = sc[i] || 0; }); if (a && $(a)) $(a).focus({ preventScroll: true }); }
 
@@ -41,13 +51,14 @@ let qt; $('mg').addEventListener('input', e => { clearTimeout(qt); qt = setTimeo
 
 // ---- result strip
 function drawRes() {
+  if (waiting() && !error) { $('res').innerHTML = `<h2>${esc(D.name || D.code || 'Your company')}: ${count(F.length)} ready</h2><p>Add more files if you have them, or generate the model now. The value per share and the Excel download appear here.</p><button class="pri" data-make>Generate model</button>`; return; }
   if (!G) { $('res').innerHTML = `<h2>No model yet</h2><p>${esc(error)}</p>`; return; }
   const A = G.A.gen, A0 = G.A.val, v = get('Summary', 'B12'), up = get('Summary', 'E12'), can = get('Summary', 'D12') > 0, vt = VG.valTypes(bank())[A0.type - 1], ck = get('Checks', 'C4'), has = A.shares > 0 && A.fx > 0, S = q => get('Summary', q);
   const R = G.sm.rg.map(([n, q]) => [n, S('B' + q), S('C' + q)]).filter(x => x[2] > 0), pr = A.price || 0, mx = Math.max(1, pr, ...R.map(x => x[2])) * 1.12, X = x => Math.max(0, Math.min(100, x / mx * 100));
   const kv = [...MV.kv(), bank() ? [pc(get('CostOfEquity', 'B11'), 2), 'cost of equity'] : [pc(get('WACC', 'B17'), 2), 'WACC']];
   $('res').innerHTML = `<div class="rg"><div><div><b>${esc(A.name)}</b> value per share, IDR, ${esc(vt)}${example ? ' (example)' : ''}</div><div class="big">${!has ? 'Shares needed' : can ? nf(Math.round(v)) : 'Not ready'}</div>
   <div class="kv">${[[pr ? nf(pr) : 'not entered', 'share price'], [pr && can ? pc(up) : 'n/a', up < 0 ? 'downside' : 'upside'], ...kv, [ck === 'ALL OK' ? 'all pass' : 'review', 'model checks']].map(([a, b]) => `<span><b>${esc(a)}</b>${b}</span>`).join('')}</div>
-  <div class="row"><button class="pri" id="dl">Download Excel model</button><button id="sv">Save my work</button></div></div>
+  <div class="row"><button class="pri" id="dl">Download Excel model</button><button id="sv">Save my work</button></div><small style="margin-top:10px">Generated from ${count(F.length)}. Changes below recalculate the model automatically.</small></div>
   <div>${has && R.length ? `<div class="rng">${R.map(([n, a, b]) => `<span>${n}</span><div class="trk"><i style="left:${X(a)}%;width:${Math.max(.4, X(b) - X(a))}%"></i>${pr ? `<u style="left:${X(pr)}%"></u>` : ''}<em style="${X(b) > 72 && X(a) < 25 ? `left:${X(a) + 1}%;top:4px;background:#fff;color:#141210` : X(b) > 72 || X(b) > 50 && X(a) > 45 ? `right:${100 - X(a) + 1}%` : `left:${X(b) + 1}%`}">${nf(Math.round(a))} to ${nf(Math.round(b))}</em></div>`).join('')}</div>${pr ? `<small style="margin-top:8px"><i class="key"></i>Current share price ${nf(pr)}</small>` : ''}` : '<p>Enter the number of shares and the share price to see the range.</p>'}</div></div>`;
   $('dl').onclick = download; $('sv').onclick = saveWork;
 }
@@ -146,7 +157,8 @@ for (const [t] of TABS) V[t] = () => (bank() && BV[t] || VN[t])();
 const TYPES = { bank: 'Bank', non: 'Non financial company' };
 function draw(all) {
   $('ctype').textContent = D && G ? TYPES[bank() ? 'bank' : 'non'] + ', read from the files' : 'Read from the files';
-  drawRes(); drawMk(all); $('vm').hidden = !G; if (G) $('vm').innerHTML = MV.panel(); $('nav').innerHTML = TABS.map(([k, t]) => `<button role="tab" id="t-${k}" aria-selected="${k === tab}" data-tab="${k}">${t}</button>`).join('');
+  $('make').disabled = false; $('make').textContent = 'Generate model'; $('make').classList.toggle('go', waiting() && !error);
+  $('nav').style.display = G ? '' : 'none'; drawRes(); drawMk(all); $('vm').hidden = !G; if (G) $('vm').innerHTML = MV.panel(); $('nav').innerHTML = TABS.map(([k, t]) => `<button role="tab" id="t-${k}" aria-selected="${k === tab}" data-tab="${k}">${t}</button>`).join('');
   $('main').innerHTML = G ? V[tab]() : F.length || bad.length ? V.files() : '<div class="pan"><h2>Add files to begin</h2><p>The generator needs at least one annual IDX financial statement workbook.</p></div>';
 }
 
@@ -176,12 +188,12 @@ document.addEventListener('change', e => {
   refresh();
 });
 document.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.make !== undefined) { generate(); return; }
   if (d.fillv) { const m = MV.fill(); refresh(); say(m); return; } if (d.delv) { const [k, i] = JSON.parse(d.delv); O.val[k].splice(i, 1); refresh(); return; }
   if (d.focus) { $(d.focus).scrollIntoView({ block: 'center' }); $(d.focus).focus({ preventScroll: true }); return; }
   if (d.tab || d.go) { tab = d.tab || d.go; store(); draw(); if (d.go) $('nav').scrollIntoView({ block: 'start' }); $('t-' + tab)?.focus({ preventScroll: true }); }
   else if (d.reset) { for (const k of ['d', 'note', 'cases']) if (O[k]) delete O[k][d.reset]; refresh(); } else if (d.delp) { O.peers.splice(+d.delp, 1); refresh(); } else if (d.delf) { F.splice(+d.delf, 1); refresh(); }
-  else if (b.id === 'clr') { if (b.dataset.sure) { F = []; O = {}; saved = {}; bad = []; example = false; G = null; error = 'Add at least one annual file to begin.'; store(); draw(); say('Cleared.'); } else { b.dataset.sure = 1; b.textContent = 'Press again to clear everything'; } } else if (d.ex) loadExample(d.ex);
+  else if (b.id === 'clr') { if (b.dataset.sure) { F = []; O = {}; saved = {}; bad = []; example = false; made = true; G = null; D = null; error = 'Add at least one annual file to begin.'; store(); draw(); say('Cleared.'); } else { b.dataset.sure = 1; b.textContent = 'Press again to clear everything'; } } else if (d.ex) loadExample(d.ex);
 });
 document.addEventListener('paste', e => { const t = e.target; if (t.dataset?.p === undefined) return; const x = e.clipboardData.getData('text'); if (!/\t|\n/.test(x.trim())) return; e.preventDefault(); const C = bank() ? ['n', 't', 'mc', 'ni', 'eq'] : ['n', 't', 'mc', 'debt', 'cash', 'ebitda', 'ni', 'eq'], P = (O.peers || []).slice(), c0 = C.indexOf(t.dataset.c); x.trim().split(/\r?\n/).forEach((l, i) => { const r = P[+t.dataset.p + i] = { ...(P[+t.dataset.p + i] || {}) }; l.split('\t').forEach((v, j) => { const c = C[c0 + j]; if (!c) return; const q = parse(v); r[c] = c === 'n' || c === 't' ? v.trim() : Number.isNaN(q) ? null : q; }); }); O.peers = P.filter(Boolean); refresh(); });
 for (const ev of ['dragover', 'dragleave', 'drop']) document.addEventListener(ev, e => { e.preventDefault(); $('drop').classList.toggle('on', ev === 'dragover'); if (ev === 'drop' && e.dataTransfer.files.length) addFiles([...e.dataTransfer.files]); });
@@ -190,20 +202,20 @@ async function addFiles(list) {
   const fresh = []; bad = []; let project = null;
   for (let i = 0; i < list.length; i++) { const f = list[i]; say(`Reading ${i + 1} of ${list.length}: ${f.name}`); await new Promise(r => setTimeout(r));
     try { if (/\.json$/i.test(f.name)) { const j = JSON.parse(await f.text()); if (j.app !== KEY || !Array.isArray(j.F)) throw new Error('This is not a file saved by this generator.'); project = j; } else fresh.push(VG.parseFiling(await VG.readXlsx(await f.arrayBuffer(), JSZip), f.name)); } catch (e) { bad.push([f.name, e.message]); } }
-  if (project) { F = project.F; O = project.O || {}; example = false; }
-  else if (fresh.length) { const code = fresh.at(-1).code, cur = F.at(-1)?.code; if (example || code !== cur) { if (example) saved = { ...saved }; F = []; O = saved[code] || {}; example = false; } for (const f of fresh) { const i = F.findIndex(x => x.file === f.file); if (i >= 0) F[i] = f; else F.push(f); } }
+  if (project) { F = project.F; O = project.O || {}; example = false; made = true; }
+  else if (fresh.length) { const code = fresh.at(-1).code, cur = F.at(-1)?.code; if (example || code !== cur) { if (example) saved = { ...saved }; F = []; O = saved[code] || {}; example = false; } for (const f of fresh) { const i = F.findIndex(x => x.file === f.file); if (i >= 0) F[i] = f; else F.push(f); } made = false; }
   if (fresh.length || project) { tab = 'review'; compute(); draw(true); }
   if (bad.length && !fresh.length) { tab = 'files'; draw(); }
-  say(`${fresh.length || project ? project ? 'Your saved work is open.' : `${fresh.length} file${fresh.length === 1 ? '' : 's'} read.` : 'No file could be used.'}${bad.length ? ` ${bad.length} could not be used: ${bad.map(b => `${b[0]} (${b[1]})`).slice(0, 2).join('; ')}` : ''}`);
+  say(`${fresh.length || project ? project ? 'Your saved work is open.' : `${count(fresh.length)} read. ${error ? `The model cannot be generated yet: ${error}` : 'Press Generate model to build the model.'}` : 'No file could be used.'}${bad.length ? ` ${bad.length} could not be used: ${bad.map(b => `${b[0]} (${b[1]})`).slice(0, 2).join('; ')}` : ''}`);
 }
 const EX = { soci: ['soci-example.json', 'SOCI', '18 filings'], bbca: ['bbca-example.json', 'BBCA', '10 filings'] };
-async function loadExample(id, own) { const x = EX[id] || EX.soci; say('Loading the example…'); try { const j = await (await fetch(x[0])).json(); if (!example) store(); F = j.F; O = own || j.O; example = EX[id] ? id : 'soci'; bad = []; tab = 'review'; compute(); draw(true); say(own ? `Showing the ${x[1]} example with your last changes. Add your own files to replace it.` : `Showing the ${x[1]} example, built from ${x[2]}. Add your own files to replace it.`); } catch (e) { console.error(e); error = 'Add at least one annual file to begin.'; draw(); say('The example could not be loaded. Add your own files to begin.'); } }
+async function loadExample(id, own) { const x = EX[id] || EX.soci; say('Loading the example…'); try { const j = await (await fetch(x[0])).json(); if (!example) store(); F = j.F; O = own || j.O; example = EX[id] ? id : 'soci'; made = true; bad = []; tab = 'review'; compute(); draw(true); say(own ? `Showing the ${x[1]} example with your last changes. Add your own files to replace it.` : `Showing the ${x[1]} example, built from ${x[2]}. Add your own files to replace it.`); } catch (e) { console.error(e); error = 'Add at least one annual file to begin.'; draw(); say('The example could not be loaded. Add your own files to begin.'); } }
 function start(data) {
   let s = data && data.F ? data : null; if (!s) try { s = JSON.parse(localStorage.getItem(KEY)); } catch { /* nothing remembered */ }
   if (s) { saved = s.saved || {}; tab = V[s.tab] ? s.tab : 'review'; }
-  if (s?.F?.length) { F = s.F; example = !!s.example; O = s.O || saved[F.at(-1).code] || {}; compute(); draw(true); say(example ? 'Showing an example. Add your own files to replace it.' : 'Your last work in this browser is open.'); }
+  if (s?.F?.length) { F = s.F; example = !!s.example; made = s.made !== false; O = s.O || saved[F.at(-1).code] || {}; compute(); draw(true); say(example ? 'Showing an example. Add your own files to replace it.' : waiting() ? 'Your files are still here. Press Generate model to build the model.' : 'Your last work in this browser is open.'); }
   else loadExample(EX[s?.example] ? s.example : 'soci', s?.example && s.O && Object.keys(s.O).length ? s.O : null);
 }
-const hot = window.claude?.hot; hot?.snapshot?.(() => ({ F, O, saved, tab, example })); if (hot?.ready) hot.ready(start); else start(hot?.data);
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ F, O, saved, tab, example, made })); if (hot?.ready) hot.ready(start); else start(hot?.data);
 (async () => { try { dl = await window.claude?.use?.('downloads'); } catch { dl = null; } })();
 }
